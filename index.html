@@ -318,19 +318,31 @@ function friendlyError(e){
     return "Can't reach Firestore — check your internet connection (some campus/office networks block it; try a phone hotspot to confirm).";
   return "Connection error: " + (e && e.message ? e.message : e);
 }
+const CONSOLE_URL = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/firestore`;
 async function connectionTest(){
   const el = $("conn-status");
   if (!el) return;
+  const fail = html => { el.className = "banner bad"; el.style.fontWeight = "500"; el.innerHTML = "✗ " + html; };
+  const ok = () => { el.className = "banner ok"; el.style.fontWeight = "500"; el.textContent = "✓ Connected to the game server. You're good to go."; };
+  const createMsg = `The Firestore <b>database has not been created yet</b> in project “${firebaseConfig.projectId}”. Open <a href="${CONSOLE_URL}" target="_blank" rel="noopener">Firebase console → Firestore Database</a>, click <b>Create database</b> (Standard/Native mode, any region, start in test mode), then publish the rules from the README and reload this page.`;
+  // Probe Firestore's REST API directly — its error messages say exactly what's wrong,
+  // whereas the JS SDK just reports "client is offline" for several different failures.
+  const probe = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/games/PING?key=${firebaseConfig.apiKey}`;
   try{
-    await Promise.race([
-      getDoc(doc(db, "games", "__ping__")),
-      new Promise((_,rej)=>setTimeout(()=>rej(new Error("network timeout — request never reached Firestore")), 9000))
-    ]);
-    el.className = "banner ok"; el.style.fontWeight = "500";
-    el.textContent = "✓ Connected to the game server. You're good to go.";
+    const r = await fetch(probe);
+    const j = await r.json().catch(()=>({}));
+    const em = (j.error && j.error.message) || "";
+    if (r.ok) return ok();
+    if (r.status === 404 && /database.*does not exist|project.*does not exist/i.test(em)) return fail(createMsg);
+    if (r.status === 404) return ok();  // document missing but database reachable = healthy
+    if (/has not been used|is disabled/i.test(em))
+      return fail(`The <b>Cloud Firestore API is disabled</b> for this project. Open <a href="${CONSOLE_URL}" target="_blank" rel="noopener">Firebase console → Firestore Database</a> and click <b>Create database</b> — that enables the API automatically. Then reload.`);
+    if (/missing or insufficient permissions|permission_denied/i.test(em))
+      return fail(`Firestore is reachable but the <b>security rules are blocking the app</b>. In <a href="${CONSOLE_URL}" target="_blank" rel="noopener">the console</a> open Firestore Database → <b>Rules</b> tab, replace everything with the open rules from the README, press <b>Publish</b>, then reload.`);
+    if (/does not exist/i.test(em)) return fail(createMsg);
+    return fail("Firestore returned an error: " + esc(em || ("HTTP " + r.status)) + `. Check <a href="${CONSOLE_URL}" target="_blank" rel="noopener">your Firebase console</a>.`);
   }catch(e){
-    el.className = "banner bad"; el.style.fontWeight = "500";
-    el.textContent = "✗ " + friendlyError(e);
+    return fail("This network is blocking Google Firestore entirely — the request never got through. Try a phone hotspot or a different Wi-Fi network, then reload.");
   }
 }
 connectionTest();
