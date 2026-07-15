@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>The Bank Run Game</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700;9..144,900&family=IBM+Plex+Mono:wght@400;500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#13291F;          /* banknote green-black */
+  --ink-soft:#3D5548;
+  --paper:#EDF0E6;        /* green-tinted ledger paper */
+  --card:#F8FAF3;
+  --line:#C9D2C0;
+  --green:#1E5945;        /* vault green */
+  --green-deep:#123B2D;
+  --brass:#B08D2E;        /* brass accent */
+  --brass-soft:#E4D9B4;
+  --run:#A93226;          /* bank-run red */
+  --run-soft:#F3DBD6;
+  --ok-soft:#DCE9DC;
+  --radius:14px;
+  --mono:'IBM Plex Mono',ui-monospace,monospace;
+  --serif:'Fraunces',Georgia,serif;
+  --sans:'Inter',system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:var(--sans);color:var(--ink);background:var(--paper);
+  background-image:radial-gradient(circle at 15% 10%, rgba(30,89,69,.06), transparent 45%),
+                   radial-gradient(circle at 90% 90%, rgba(176,141,46,.07), transparent 40%);
+  -webkit-font-smoothing:antialiased;
+}
+.app{max-width:560px;margin:0 auto;padding:16px 14px 60px}
+.app.wide{max-width:1080px}
+.hidden{display:none!important}
+
+/* ---------- masthead ---------- */
+.masthead{text-align:center;padding:14px 0 10px;border-bottom:3px double var(--ink);margin-bottom:16px}
+.masthead .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:var(--ink-soft)}
+.masthead h1{font-family:var(--serif);font-weight:900;font-size:clamp(28px,7vw,40px);line-height:1.05;letter-spacing:-.01em}
+.masthead h1 em{font-style:italic;color:var(--green)}
+.masthead .sub{font-size:13px;color:var(--ink-soft);margin-top:4px}
+
+/* ---------- cards & forms ---------- */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px 16px;margin-bottom:14px;box-shadow:0 1px 0 rgba(19,41,31,.06)}
+.card h2{font-family:var(--serif);font-weight:700;font-size:20px;margin-bottom:10px}
+.card h3{font-family:var(--serif);font-weight:700;font-size:16px;margin-bottom:8px}
+label{display:block;font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-soft);margin:12px 0 5px}
+input[type=text],input[type=password],select{
+  width:100%;padding:12px;font-size:16px;font-family:var(--sans);
+  border:1.5px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)
+}
+input:focus,select:focus,button:focus-visible{outline:3px solid rgba(30,89,69,.35);outline-offset:1px}
+.btn{
+  display:block;width:100%;padding:14px;margin-top:14px;font-size:16px;font-weight:600;font-family:var(--sans);
+  color:#fff;background:var(--green);border:none;border-radius:10px;cursor:pointer;transition:transform .05s, background .15s
+}
+.btn:active{transform:scale(.985)}
+.btn.brass{background:var(--brass)}
+.btn.ghost{background:transparent;color:var(--green);border:1.5px solid var(--green)}
+.btn.danger{background:var(--run)}
+.btn.small{width:auto;display:inline-block;padding:9px 14px;font-size:14px;margin:6px 6px 0 0}
+.btn:disabled{background:#9AA69D;cursor:not-allowed}
+.note{font-size:13px;color:var(--ink-soft);margin-top:8px;line-height:1.45}
+.err{color:var(--run);font-size:14px;margin-top:8px;font-weight:600}
+
+/* ---------- pills & banners ---------- */
+.pillrow{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.pill{font-family:var(--mono);font-size:11px;letter-spacing:.08em;padding:4px 9px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink-soft)}
+.pill.green{background:var(--ok-soft);border-color:#B8CDB8;color:var(--green-deep)}
+.pill.red{background:var(--run-soft);border-color:#E0B4AC;color:var(--run)}
+.pill.brass{background:var(--brass-soft);border-color:#D2BE85;color:#6E5713}
+.banner{border-radius:12px;padding:14px;margin-bottom:12px;font-weight:600;line-height:1.4}
+.banner.ok{background:var(--ok-soft);border:1px solid #B8CDB8;color:var(--green-deep)}
+.banner.bad{background:var(--run-soft);border:1px solid #E0B4AC;color:var(--run)}
+.banner.info{background:#EAEDF5;border:1px solid #C3CBE0;color:#2C3A66}
+.banner.brass{background:var(--brass-soft);border:1px solid #D2BE85;color:#5C480F}
+
+/* ---------- ledger table (signature) ---------- */
+.ledger{width:100%;border-collapse:collapse;background:#fff;border:1.5px solid var(--ink);font-family:var(--mono)}
+.ledger caption{caption-side:top;text-align:left;font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-soft);padding:0 0 6px}
+.ledger th{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:500;color:#fff;background:var(--green-deep);padding:8px 6px;text-align:center;line-height:1.3}
+.ledger td{font-size:14px;padding:9px 6px;text-align:center;border-top:1px dashed var(--line)}
+.ledger tr.zebra td{background:#F4F7EE}
+.ledger td.na{color:#9AA69D}
+.ledger td.zero{color:var(--run);font-weight:700}
+.ledger td.good{color:var(--green-deep);font-weight:700}
+
+/* ---------- vault meter ---------- */
+.vault{margin:12px 0}
+.vault .vlabel{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:5px}
+.vault .track{height:16px;border:1.5px solid var(--ink);border-radius:999px;background:repeating-linear-gradient(45deg,#fff,#fff 6px,#F1EDE0 6px,#F1EDE0 12px);overflow:hidden}
+.vault .fill{height:100%;background:linear-gradient(90deg,var(--green-deep),var(--green));border-radius:999px;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.vault.dead .fill{background:var(--run)}
+
+/* ---------- timer ---------- */
+.timerwrap{position:sticky;top:0;z-index:5;background:var(--paper);padding:8px 0 6px}
+.timer{display:flex;align-items:baseline;justify-content:space-between;font-family:var(--mono)}
+.timer .t{font-size:34px;font-weight:700;color:var(--green-deep)}
+.timer .t.urgent{color:var(--run);animation:blink 1s steps(2) infinite}
+.timer .lbl{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-soft)}
+@keyframes blink{50%{opacity:.35}}
+.timebar{height:6px;background:#DDE3D3;border-radius:99px;overflow:hidden;margin-top:5px}
+.timebar .fill{height:100%;background:var(--brass);transition:width 1s linear}
+
+/* ---------- big withdraw button ---------- */
+.withdraw-btn{
+  width:100%;padding:20px;font-size:20px;font-weight:800;letter-spacing:.03em;font-family:var(--sans);
+  color:#fff;background:var(--run);border:none;border-radius:16px;cursor:pointer;margin-top:14px;
+  box-shadow:0 4px 0 #7C241B;transition:transform .06s
+}
+.withdraw-btn:active{transform:translateY(3px);box-shadow:0 1px 0 #7C241B}
+.withdraw-btn:disabled{background:#9AA69D;box-shadow:none}
+.stay-note{text-align:center;font-size:13px;color:var(--ink-soft);margin-top:10px;line-height:1.45}
+
+/* ---------- payout stamp ---------- */
+.stamp{
+  font-family:var(--serif);font-weight:900;text-align:center;border:3px solid currentColor;border-radius:12px;
+  padding:14px;margin:14px auto;max-width:340px;transform:rotate(-2deg);letter-spacing:.02em
+}
+.stamp .big{font-size:40px;font-family:var(--mono);font-weight:700}
+.stamp .small{font-family:var(--mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;font-weight:500}
+.stamp.ok{color:var(--green-deep);background:var(--ok-soft)}
+.stamp.bad{color:var(--run);background:var(--run-soft)}
+.stamp.brass{color:#6E5713;background:var(--brass-soft)}
+
+/* ---------- feed / log ---------- */
+.feed{list-style:none;font-family:var(--mono);font-size:13px}
+.feed li{padding:8px 4px;border-top:1px dashed var(--line);display:flex;justify-content:space-between;gap:8px;line-height:1.4}
+.feed li:first-child{border-top:none}
+
+/* ---------- admin layout ---------- */
+.adminbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.adminbar .code{font-family:var(--mono);font-size:26px;font-weight:700;letter-spacing:.28em;background:var(--ink);color:var(--brass-soft);padding:6px 14px;border-radius:10px}
+.tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+.tab{padding:9px 16px;border-radius:999px;border:1.5px solid var(--line);background:#fff;font-weight:600;font-size:14px;cursor:pointer;color:var(--ink-soft)}
+.tab.active{background:var(--green-deep);border-color:var(--green-deep);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.groupcard{background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:12px}
+.groupcard.failed{border-color:var(--run);background:var(--run-soft)}
+.groupcard h4{font-family:var(--serif);font-size:16px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+.memrow{display:flex;justify-content:space-between;font-size:13px;padding:5px 2px;border-top:1px dashed var(--line);font-family:var(--mono)}
+.statw{color:var(--run);font-weight:700}.statf{color:#6E5713;font-weight:700}.statd{color:var(--green-deep)}
+.cfgrow{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+@media(max-width:480px){.cfgrow{grid-template-columns:1fr}}
+
+/* ---------- charts ---------- */
+.chart{display:flex;align-items:flex-end;gap:6px;height:150px;padding:10px 4px 4px;border-bottom:2px solid var(--ink);margin-bottom:6px}
+.chart .bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;min-width:20px}
+.chart .bar .col{width:100%;max-width:44px;border-radius:5px 5px 0 0;background:var(--green);transition:height .5s}
+.chart .bar.run .col{background:var(--run)}
+.chart .bar .v{font-family:var(--mono);font-size:10px;color:var(--ink-soft)}
+.chart-x{display:flex;gap:6px}
+.chart-x span{flex:1;text-align:center;font-family:var(--mono);font-size:10px;color:var(--ink-soft);min-width:20px}
+
+/* ---------- leaderboard ---------- */
+.lb{width:100%;border-collapse:collapse;font-size:14px}
+.lb th{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;text-align:left;color:var(--ink-soft);padding:6px 4px;border-bottom:2px solid var(--ink)}
+.lb td{padding:8px 4px;border-bottom:1px dashed var(--line)}
+.lb td.money{font-family:var(--mono);font-weight:700;text-align:right}
+
+.center{text-align:center}
+.mt{margin-top:14px}
+.big-serif{font-family:var(--serif);font-weight:900;font-size:26px;line-height:1.15}
+.spinner{width:26px;height:26px;border:3px solid var(--line);border-top-color:var(--green);border-radius:50%;margin:18px auto;animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- ============ LANDING ============ -->
+<div id="view-landing" class="app">
+  <div class="masthead">
+    <div class="eyebrow">First National Bank of the Classroom</div>
+    <h1>The Bank <em>Run</em> Game</h1>
+    <div class="sub">Your dollar is in the vault. Do you trust everyone else to leave theirs in too?</div>
+  </div>
+
+  <div class="card">
+    <h2>Join as a depositor</h2>
+    <label for="join-code">Session code</label>
+    <input id="join-code" type="text" autocomplete="off" autocapitalize="characters" maxlength="4" placeholder="e.g. GOLD">
+    <label for="join-name">Your name</label>
+    <input id="join-name" type="text" autocomplete="off" maxlength="20" placeholder="First name + last initial">
+    <button class="btn" id="btn-join">Open my account</button>
+    <div class="err hidden" id="join-err"></div>
+  </div>
+
+  <div class="card">
+    <h2>Instructor sign-in</h2>
+    <label for="admin-pass">Password</label>
+    <input id="admin-pass" type="password" autocomplete="off">
+    <label for="admin-code">Session code (leave blank to create a new session)</label>
+    <input id="admin-code" type="text" autocomplete="off" autocapitalize="characters" maxlength="4" placeholder="resume existing session">
+    <button class="btn brass" id="btn-admin">Enter the vault</button>
+    <div class="err hidden" id="admin-err"></div>
+  </div>
+  <p class="note center">Based on Garratt &amp; Keister (2009), “Bank runs as coordination failures,” <i>JEBO</i>.</p>
+</div>
+
+<!-- ============ STUDENT ============ -->
+<div id="view-student" class="app hidden">
+  <div class="masthead" style="margin-bottom:10px">
+    <div class="eyebrow" id="s-eyebrow">Depositor account</div>
+    <h1 style="font-size:24px" id="s-title">The Bank <em>Run</em> Game</h1>
+  </div>
+  <div class="pillrow" id="s-pills"></div>
+  <div id="s-body"></div>
+</div>
+
+<!-- ============ ADMIN ============ -->
+<div id="view-admin" class="app wide hidden">
+  <div class="adminbar">
+    <div>
+      <div class="eyebrow" style="font-family:var(--mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-soft)">Session code — students join with this</div>
+      <div class="code" id="a-code">----</div>
+    </div>
+    <div class="pillrow" id="a-pills" style="margin:0"></div>
+  </div>
+  <div class="tabs">
+    <button class="tab active" data-tab="control">Control room</button>
+    <button class="tab" data-tab="live">Live groups</button>
+    <button class="tab" data-tab="results">Results &amp; charts</button>
+  </div>
+  <div id="a-control"></div>
+  <div id="a-live" class="hidden"></div>
+  <div id="a-results" class="hidden"></div>
+</div>
+
+<script type="module">
+/* =========================================================================
+   THE BANK RUN GAME — classroom experiment after Garratt & Keister (2009)
+   Single-file app. Firebase Firestore is the shared state; the instructor's
+   browser acts as the game engine (assigns groups, draws forced withdrawals,
+   tallies opportunities, pays out).
+   ========================================================================= */
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getFirestore, doc, collection, setDoc, getDoc, updateDoc, onSnapshot,
+  getDocs, writeBatch, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBvFzAmP0BeRfPV9i4TIiKINyw9X_2MTrE",
+  authDomain: "bankrun202607.firebaseapp.com",
+  projectId: "bankrun202607",
+  storageBucket: "bankrun202607.firebasestorage.app",
+  messagingSenderId: "549301373887",
+  appId: "1:549301373887:web:8712abfb9a2b8d2c596f0a",
+  measurementId: "G-LQWEE7XSJ5"
+};
+const fbApp = initializeApp(firebaseConfig);
+const db = getFirestore(fbApp);
+
+const ADMIN_PASSWORD = "arbitrageur";
+const OPP_RESULT_SECONDS = 10;      // pause on the opportunity-feedback screen
+const PROMISED = 1.50;              // payment to patient depositors
+
+/* ---------------- helpers ---------------- */
+const $ = id => document.getElementById(id);
+const money = v => (v==null || isNaN(v)) ? "—" : "$" + (Math.round(v*100)/100).toFixed(2);
+const esc = s => String(s??"").replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const shuffle = a => { a=a.slice(); for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; };
+const rid = () => Math.random().toString(36).slice(2,10);
+const newCode = () => { const A="ABCDEFGHJKMNPQRSTUVWXYZ"; let c=""; for(let i=0;i<4;i++) c+=A[Math.floor(Math.random()*A.length)]; return c; };
+const roman = n => ["","I","II","III","IV","V"][n] || n;
+
+/* Payoff math. A group with n members has principal P=n dollars invested.
+   Cashing out $1 consumes 1/L of principal (L = liquidation rate).
+   The bank fails when principal hits zero; remaining depositors then get $0,
+   otherwise they get $1.50 at the end of the round. Matches the paper's
+   tables for L=0.6 (absorbs 2 withdrawals) and L=0.8 (absorbs 3).           */
+function payBatch(principal, L, w){
+  if (w <= 0) return { paidEach: null, principal, failed: principal <= 1e-9 };
+  const cash = principal * L;
+  const paidTotal = Math.min(w, cash);
+  const paidEach = paidTotal / w;
+  let P = principal - paidTotal / L;
+  if (P < 1e-9) P = 0;
+  return { paidEach, principal: P, failed: P === 0 };
+}
+/* Hypothetical rows for the on-screen ledger: r = depositors still in. */
+function hypoRows(P, L, r){
+  const rows = [];
+  for (let h=0; h<=r; h++){
+    const res = payBatch(P, L, h);
+    rows.push({
+      h,
+      paidEach: h===0 ? null : res.paidEach,
+      projected: (r-h)===0 ? null : (res.failed ? 0 : PROMISED)
+    });
+  }
+  return rows;
+}
+/* Forced-withdrawal draw for the single-opportunity treatment:
+   P(0)=1/8, P(1)=3/8, P(2)=3/8, P(3)=1/8 (capped at group size).            */
+function drawForcedCount(size){
+  const u = Math.random();
+  let k = u < 1/8 ? 0 : u < 4/8 ? 1 : u < 7/8 ? 2 : 3;
+  return Math.min(k, size);
+}
+
+/* ---------------- global state ---------------- */
+let role = null;                 // 'student' | 'admin'
+let gameCode = null, gameRef = null;
+let game = null;                 // latest game doc
+let myId = null, myName = null, myPlayer = null;
+let unsubGame=null, unsubPlayer=null, unsubPlayers=null, unsubClicks=null;
+let allPlayers = {};             // admin: id -> {name, earnings, ...}
+let allClicks = {};              // admin: docId -> click
+let adminTab = "control";
+let engineTimer = null, uiTimer = null;
+let tallyLock = false;
+let lastRenderKey = "";
+
+/* =========================================================================
+   LANDING
+   ========================================================================= */
+$("btn-join").onclick = async () => {
+  const code = $("join-code").value.trim().toUpperCase();
+  const name = $("join-name").value.trim();
+  const err = $("join-err"); err.classList.add("hidden");
+  if (code.length !== 4 || !name){ err.textContent = "Enter the 4-letter session code and your name."; err.classList.remove("hidden"); return; }
+  try{
+    const ref = doc(db, "games", code);
+    const snap = await getDoc(ref);
+    if (!snap.exists()){ err.textContent = "No session found with that code."; err.classList.remove("hidden"); return; }
+    gameCode = code; gameRef = ref; role = "student";
+    const key = "br_pid_" + code;
+    myId = localStorage.getItem(key) || rid();
+    localStorage.setItem(key, myId);
+    myName = name;
+    await setDoc(doc(db, "games", code, "players", myId),
+      { name, earnings: 0, history: [], joinedAt: Date.now() }, { merge: true });
+    enterStudent();
+  }catch(e){ err.textContent = "Could not connect: " + e.message; err.classList.remove("hidden"); }
+};
+
+$("btn-admin").onclick = async () => {
+  const pass = $("admin-pass").value;
+  const codeIn = $("admin-code").value.trim().toUpperCase();
+  const err = $("admin-err"); err.classList.add("hidden");
+  if (pass !== ADMIN_PASSWORD){ err.textContent = "Wrong password."; err.classList.remove("hidden"); return; }
+  try{
+    if (codeIn){
+      const ref = doc(db, "games", codeIn);
+      const snap = await getDoc(ref);
+      if (!snap.exists()){ err.textContent = "No session with that code — leave blank to create one."; err.classList.remove("hidden"); return; }
+      gameCode = codeIn; gameRef = ref;
+    } else {
+      gameCode = newCode(); gameRef = doc(db, "games", gameCode);
+      await setDoc(gameRef, {
+        createdAt: Date.now(), status: "lobby", phase: "lobby",
+        round: 0, opp: 0, deadline: 0, resultDeadline: 0,
+        groups: [], forcedMap: {}, withdrawnMap: {}, roundHistory: [],
+        config: { opps: 1, forced: false, liqRate: 0.6, groupSize: 5, timerSec: 30, practice: false }
+      });
+    }
+    role = "admin";
+    enterAdmin();
+  }catch(e){ err.textContent = "Could not connect: " + e.message; err.classList.remove("hidden"); }
+};
+
+/* =========================================================================
+   STUDENT
+   ========================================================================= */
+function enterStudent(){
+  $("view-landing").classList.add("hidden");
+  $("view-student").classList.remove("hidden");
+  unsubGame = onSnapshot(gameRef, s => { game = s.data(); renderStudent(); });
+  unsubPlayer = onSnapshot(doc(db,"games",gameCode,"players",myId), s => { myPlayer = s.data(); renderStudent(); });
+  uiTimer = setInterval(tickCountdown, 500);
+}
+
+function myGroup(){
+  if (!game || !game.groups) return null;
+  for (const g of game.groups) if (g.players.some(p => p.id === myId)) return g;
+  return null;
+}
+
+function renderStudent(){
+  if (!game) return;
+  const body = $("s-body");
+  const cfg = game.config || {};
+  const g = myGroup();
+  const wm = game.withdrawnMap || {};
+  const mine = wm[myId];
+  const inRound = ["deciding","oppResult","roundResult"].includes(game.phase) && g;
+
+  // header pills
+  $("s-pills").innerHTML = [
+    `<span class="pill">Depositor: ${esc(myName)}</span>`,
+    `<span class="pill brass">Session ${gameCode}</span>`,
+    game.round ? `<span class="pill">Round ${game.round}${cfg.practice?" · practice":""}</span>` : "",
+    (game.phase==="deciding"&&cfg.opps>1) ? `<span class="pill green">Opportunity ${roman(game.opp)} of ${cfg.opps}</span>` : "",
+    `<span class="pill green">Bank: ${money(myPlayer?.earnings||0)} earned</span>`
+  ].join("");
+
+  // avoid needless re-render (keeps buttons steady); key on things that matter
+  const key = [game.phase, game.round, game.opp, mine?JSON.stringify(mine):"", g?g.principal:"", g?JSON.stringify(g.log||[]):"", game.status, myPlayer?.earnings].join("|");
+  if (key === lastRenderKey) return;
+  lastRenderKey = key;
+
+  /* ----- finished ----- */
+  if (game.status === "finished"){
+    body.innerHTML = `
+      <div class="stamp brass"><div class="small">Final balance</div><div class="big">${money(myPlayer?.earnings||0)}</div></div>
+      <div class="card"><h2>The bank is closed</h2>
+      <p class="note">Thanks for playing. Look up at the board — your instructor will walk through what the class just did, and why real banks fear it.</p></div>`;
+    return;
+  }
+
+  /* ----- lobby / between rounds, no group ----- */
+  if (game.phase === "lobby" || !g){
+    body.innerHTML = `
+      <div class="banner info">You're in. Keep this page open — the round starts when your instructor opens the vault.</div>
+      ${howItWorksCard(cfg)}`;
+    return;
+  }
+
+  const r = g.players.length - Object.keys(wm).filter(id => g.players.some(p=>p.id===id)).length; // depositors still in
+  const failed = g.failed;
+
+  /* ----- deciding ----- */
+  if (game.phase === "deciding"){
+    if (failed){
+      body.innerHTML = `<div class="banner bad">Your bank is out of money. There is nothing left to decide — wait for the end of the round.</div>${groupLogCard(g, wm)}`;
+      return;
+    }
+    if (mine){
+      body.innerHTML = `
+        <div class="banner ${mine.forced ? "brass" : "info"}">${mine.forced
+          ? "The computer drew your number — you were <b>required to withdraw</b> this round."
+          : "Your withdrawal request is in."} You received <b>${money(mine.paid)}</b>. You're done for this round; watch what the others do.</div>
+        ${groupLogCard(g, wm)}`;
+      return;
+    }
+    const clickedAlready = sessionStorage.getItem(`br_click_${gameCode}_${game.round}`);
+    body.innerHTML = `
+      <div class="timerwrap"><div class="timer"><span class="lbl">Time to decide${cfg.opps>1 ? " · opportunity "+roman(game.opp):""}</span><span class="t" id="cd">--</span></div>
+      <div class="timebar"><div class="fill" id="cdbar" style="width:100%"></div></div></div>
+      <div class="card">
+        <h2>Your $1 is in the vault</h2>
+        <p class="note">If the bank survives the round, every depositor who <b>leaves the money in</b> is paid <b>${money(PROMISED)}</b>. Withdrawing gets you $1 back — <i>if</i> the vault still has cash. The chart shows every possibility.</p>
+        ${vaultMeter(g)}
+        ${ledgerTable(g, r)}
+        <button class="withdraw-btn" id="btn-withdraw" ${clickedAlready?"disabled":""}>${clickedAlready?"REQUEST SUBMITTED":"WITHDRAW MY $1 NOW"}</button>
+        <p class="stay-note">Do nothing and your dollar stays deposited${cfg.opps>1 && game.opp<cfg.opps ? " — you can still withdraw at the next opportunity" : ""}.</p>
+      </div>
+      ${cfg.forced ? `<div class="banner brass" style="font-weight:500">${forcedNote(cfg)}</div>` : ""}
+      ${g.log && g.log.length ? groupLogCard(g, wm) : ""}`;
+    const btn = $("btn-withdraw");
+    if (btn && !clickedAlready) btn.onclick = async () => {
+      btn.disabled = true; btn.textContent = "REQUEST SUBMITTED";
+      sessionStorage.setItem(`br_click_${gameCode}_${game.round}`, "1");
+      try{
+        await setDoc(doc(db,"games",gameCode,"clicks", `${game.round}_${myId}`),
+          { round: game.round, opp: game.opp, playerId: myId, name: myName, ts: Date.now() });
+      }catch(e){ alert("Could not submit: "+e.message); btn.disabled=false; btn.textContent="WITHDRAW MY $1 NOW"; sessionStorage.removeItem(`br_click_${gameCode}_${game.round}`); }
+    };
+    tickCountdown();
+    return;
+  }
+
+  /* ----- opportunity feedback ----- */
+  if (game.phase === "oppResult"){
+    const last = (g.log||[])[g.log.length-1] || {newW:0};
+    body.innerHTML = `
+      <div class="banner ${failed ? "bad" : "info"}">${failed
+        ? "<b>THE BANK HAS FAILED.</b> The vault is empty — anyone still deposited gets $0 this round."
+        : `Opportunity ${roman(last.opp)} is over: <b>${last.newW}</b> new withdrawal request${last.newW===1?"":"s"} in your bank.`}</div>
+      ${mine ? `<div class="banner ${mine.forced?"brass":"ok"}">${mine.forced?"You were <b>forced to withdraw</b> this opportunity":"You withdrew"} and received <b>${money(mine.paid)}</b>.</div>` : ""}
+      <div class="card">${vaultMeter(g)}${groupLog(g, wm)}</div>
+      <p class="note center">${game.opp < (cfg.opps||1) && !failed ? "Next withdrawal opportunity opens in a moment…" : "Settling the round…"}</p>`;
+    return;
+  }
+
+  /* ----- round result ----- */
+  if (game.phase === "roundResult"){
+    const payoff = mine ? mine.paid : (failed ? 0 : PROMISED);
+    const good = payoff >= 1.0 && !(!mine && failed);
+    body.innerHTML = `
+      ${failed ? `<div class="banner bad center" style="font-size:18px">BANK RUN — your bank was drained dry.</div>`
+               : `<div class="banner ok center" style="font-size:18px">Your bank survived the round.</div>`}
+      <div class="stamp ${!mine && failed ? "bad" : (mine ? "brass":"ok")}">
+        <div class="small">${mine ? (mine.forced?"Forced withdrawal — you received":"You withdrew — you received") : (failed ? "You stayed deposited — you received" : "You stayed deposited — paid in full")}</div>
+        <div class="big">${money(payoff)}</div>
+      </div>
+      <div class="card">${vaultMeter(g)}${groupLog(g, wm)}
+        <p class="note mt">${cfg.practice ? "Practice round — this payoff is not added to your balance." : `Running balance: <b>${money(myPlayer?.earnings||0)}</b>.`}</p>
+      </div>
+      <p class="note center">Waiting for the instructor to start the next round…</p>`;
+    return;
+  }
+
+  body.innerHTML = `<div class="spinner"></div>`;
+}
+
+function forcedNote(cfg){
+  return cfg.opps > 1
+    ? "⚠ Random liquidity shocks are ON: at <b>each opportunity</b> there is a 50% chance the computer forces one remaining depositor in your bank to withdraw. A withdrawal you observe might be forced — or a neighbor losing nerve. You can't tell which."
+    : "⚠ Random liquidity shocks are ON: this round the computer forces 0–3 depositors in your bank to withdraw (probabilities ⅛, ⅜, ⅜, ⅛). A withdrawal you observe might be forced — or voluntary.";
+}
+
+function howItWorksCard(cfg){
+  return `<div class="card"><h2>How this works</h2>
+    <ol style="padding-left:20px;font-size:14px;line-height:1.6">
+      <li>You and ${ (cfg.groupSize||5)-1 } classmates each have <b>$1</b> deposited in the same bank. The bank invested it.</li>
+      <li>Leave it in and — if the bank survives — you're paid <b>${money(PROMISED)}</b> at the end of the round.</li>
+      <li>Or hit <b>Withdraw</b> to grab your $1 back. But early liquidation is costly for the bank: too many withdrawals and the vault runs dry, and everyone still deposited gets <b>$0</b>.</li>
+      <li>New random bank every round. Your payoffs accumulate.</li>
+    </ol>
+    <p class="note">The dilemma: waiting pays more, but only if enough others wait too.</p></div>`;
+}
+
+function vaultMeter(g){
+  const pct = Math.max(0, Math.min(100, (g.principal / g.players.length) * 100));
+  return `<div class="vault ${g.failed?"dead":""}">
+    <div class="vlabel"><span>Vault assets</span><span>${g.failed?"EMPTY":money(g.principal)+" of "+money(g.players.length)}</span></div>
+    <div class="track"><div class="fill" style="width:${pct}%"></div></div></div>`;
+}
+
+function ledgerTable(g, r){
+  const rows = hypoRows(g.principal, g.liq, r);
+  return `<table class="ledger"><caption>Payoff ledger — pick your row</caption>
+    <thead><tr><th>Hypothetical new<br>withdrawals</th><th>Each withdrawer<br>gets</th><th>Each remaining<br>depositor gets</th></tr></thead>
+    <tbody>${rows.map((row,i)=>`
+      <tr class="${i%2?"zebra":""}">
+        <td>${row.h}</td>
+        <td class="${row.paidEach==null?"na":""}">${row.paidEach==null?"n/a":money(row.paidEach)}</td>
+        <td class="${row.projected==null?"na":(row.projected===0?"zero":"good")}">${row.projected==null?"n/a":money(row.projected)}</td>
+      </tr>`).join("")}</tbody></table>
+    <p class="note" style="margin-top:6px">“Remaining depositor” payment assumes no further withdrawals this round.</p>`;
+}
+
+function groupLog(g, wm){
+  const items = (g.log||[]).map(l =>
+    `<li><span>Opportunity ${roman(l.opp)}</span><span>${l.newW} withdrew${l.newW?` · paid ${money(l.paidEach)} each`:""}</span></li>`).join("");
+  const wCount = g.players.filter(p=>wm[p.id]).length;
+  return `<ul class="feed">${items || "<li><span>No withdrawals yet</span><span>—</span></li>"}
+    <li><span><b>Total withdrawn</b></span><span><b>${wCount} of ${g.players.length}</b></span></li></ul>`;
+}
+function groupLogCard(g, wm){ return `<div class="card"><h3>Your bank this round</h3>${vaultMeter(g)}${groupLog(g, wm)}</div>`; }
+
+/* countdown ticker (updates numbers only) */
+function tickCountdown(){
+  if (!game || game.phase!=="deciding") return;
+  const el = $("cd"), bar = $("cdbar");
+  if (!el) return;
+  const total = (game.config?.timerSec||30)*1000;
+  const left = Math.max(0, game.deadline - Date.now());
+  el.textContent = Math.ceil(left/1000) + "s";
+  el.classList.toggle("urgent", left < 8000);
+  if (bar) bar.style.width = (left/total*100) + "%";
+}
+
+/* =========================================================================
+   ADMIN
+   ========================================================================= */
+function enterAdmin(){
+  $("view-landing").classList.add("hidden");
+  $("view-admin").classList.remove("hidden");
+  $("a-code").textContent = gameCode;
+  document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
+    adminTab = t.dataset.tab;
+    document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active", x===t));
+    ["control","live","results"].forEach(n => $("a-"+n).classList.toggle("hidden", n!==adminTab));
+    renderAdmin();
+  });
+  unsubGame = onSnapshot(gameRef, s => { game = s.data(); renderAdmin(); });
+  unsubPlayers = onSnapshot(collection(db,"games",gameCode,"players"), qs => {
+    allPlayers = {}; qs.forEach(d => allPlayers[d.id] = d.data()); renderAdmin();
+  });
+  unsubClicks = onSnapshot(collection(db,"games",gameCode,"clicks"), qs => {
+    allClicks = {}; qs.forEach(d => allClicks[d.id] = d.data()); renderAdmin();
+  });
+  engineTimer = setInterval(engineTick, 600);
+  uiTimer = setInterval(()=>{ const el=$("a-cd"); if(el&&game&&game.phase==="deciding") el.textContent=Math.max(0,Math.ceil((game.deadline-Date.now())/1000))+"s"; }, 500);
+}
+
+/* ---- the game engine: runs on the instructor's machine ---- */
+async function engineTick(){
+  if (!game || role!=="admin" || tallyLock) return;
+  const now = Date.now();
+  if (game.phase==="deciding" && now > game.deadline + 700) await tallyOpportunity();
+  else if (game.phase==="oppResult" && now > (game.resultDeadline||0)) await advanceAfterFeedback();
+}
+
+async function startRound(){
+  const ids = Object.keys(allPlayers);
+  if (ids.length < 2){ alert("Need at least 2 depositors to open the bank."); return; }
+  const cfg = readConfigForm() || game.config;
+  const order = shuffle(ids);
+  // split into groups near the target size
+  const target = Math.max(2, cfg.groupSize);
+  const nG = Math.max(1, Math.round(order.length / target));
+  const groups = [];
+  for (let i=0;i<nG;i++) groups.push({ players: [] });
+  order.forEach((pid,i) => groups[i % nG].players.push({ id: pid, name: allPlayers[pid].name }));
+  groups.forEach((g,i)=>{
+    g.name = "Bank " + String.fromCharCode(65+i);
+    g.liq = cfg.liqRate;
+    g.principal = g.players.length;   // $1 per depositor invested
+    g.totalW = 0; g.failed = false; g.log = [];
+  });
+  const round = (game.round||0) + 1;
+  const forcedMap = {};
+  if (cfg.forced){
+    if (cfg.opps === 1){
+      for (const g of groups){
+        const k = drawForcedCount(g.players.length);
+        shuffle(g.players).slice(0,k).forEach(p => forcedMap[p.id] = 1);
+      }
+    } else {
+      drawForcedForOpp(groups, forcedMap, {}, 1);
+    }
+  }
+  await updateDoc(gameRef, {
+    status:"playing", phase:"deciding", round, opp:1,
+    deadline: Date.now() + cfg.timerSec*1000, resultDeadline: 0,
+    groups, forcedMap, withdrawnMap: {}, config: cfg
+  });
+}
+
+function drawForcedForOpp(groups, forcedMap, withdrawnMap, opp){
+  for (const g of groups){
+    if (g.failed) continue;
+    const remaining = g.players.filter(p => !withdrawnMap[p.id]);
+    if (remaining.length === 0) continue;
+    if (Math.random() < 0.5){
+      const pick = remaining[Math.floor(Math.random()*remaining.length)];
+      forcedMap[pick.id] = opp;
+    }
+  }
+}
+
+async function tallyOpportunity(){
+  tallyLock = true;
+  try{
+    const snap = await getDoc(gameRef); game = snap.data();
+    if (game.phase !== "deciding"){ tallyLock=false; return; }
+    const cfg = game.config, round = game.round, opp = game.opp;
+    const clicksSnap = await getDocs(collection(db,"games",gameCode,"clicks"));
+    const clicked = new Set();
+    clicksSnap.forEach(d => { const c=d.data(); if (c.round===round) clicked.add(c.playerId); });
+    const groups = game.groups.map(g=>({...g, players:[...g.players], log:[...(g.log||[])]}));
+    const wm = { ...(game.withdrawnMap||{}) };
+    const fm = { ...(game.forcedMap||{}) };
+
+    for (const g of groups){
+      if (g.failed){ g.log.push({opp, newW:0, paidEach:null, principal:g.principal}); continue; }
+      const requesters = [];
+      for (const p of g.players){
+        if (wm[p.id]) continue;
+        const forcedNow = fm[p.id] === opp;
+        const voluntary = clicked.has(p.id);
+        if (forcedNow || voluntary) requesters.push({ id:p.id, forced: forcedNow });
+      }
+      const res = payBatch(g.principal, g.liq, requesters.length);
+      if (requesters.length > 0){
+        for (const rq of requesters)
+          wm[rq.id] = { opp, forced: rq.forced, paid: Math.round(res.paidEach*100)/100, round };
+        g.principal = res.principal;
+        g.totalW += requesters.length;
+        if (res.failed) g.failed = true;
+      }
+      g.log.push({ opp, newW: requesters.length, paidEach: res.paidEach, principal: g.principal });
+    }
+    await updateDoc(gameRef, {
+      groups, withdrawnMap: wm, forcedMap: fm,
+      phase: "oppResult", resultDeadline: Date.now() + OPP_RESULT_SECONDS*1000
+    });
+  } finally { tallyLock = false; }
+}
+
+async function advanceAfterFeedback(){
+  tallyLock = true;
+  try{
+    const snap = await getDoc(gameRef); game = snap.data();
+    if (game.phase !== "oppResult"){ tallyLock=false; return; }
+    const cfg = game.config;
+    const anyoneLeftDeciding = game.groups.some(g => !g.failed && g.players.some(p => !game.withdrawnMap[p.id]));
+    if (game.opp < cfg.opps && anyoneLeftDeciding){
+      const fm = { ...(game.forcedMap||{}) };
+      const groups = game.groups;
+      if (cfg.forced) drawForcedForOpp(groups, fm, game.withdrawnMap, game.opp+1);
+      await updateDoc(gameRef, {
+        opp: game.opp+1, phase:"deciding",
+        deadline: Date.now() + cfg.timerSec*1000, forcedMap: fm
+      });
+    } else {
+      await settleRound();
+    }
+  } finally { tallyLock = false; }
+}
+
+async function settleRound(){
+  const cfg = game.config, wm = game.withdrawnMap || {};
+  const batch = writeBatch(db);
+  let vol=0, forced=0, eligible=0, runs=0, totalPlayers=0;
+  for (const g of game.groups){
+    totalPlayers += g.players.length;
+    if (g.failed) runs++;
+    for (const p of g.players){
+      const w = wm[p.id];
+      const payoff = w ? w.paid : (g.failed || g.principal<=1e-9 ? 0 : PROMISED);
+      if (w && w.forced) forced++; else { eligible++; if (w) vol++; }
+      const pd = allPlayers[p.id] || { earnings:0, history:[] };
+      const hist = [...(pd.history||[]), {
+        round: game.round, payoff, withdrew: !!w, forced: !!(w&&w.forced),
+        opp: w ? w.opp : null, run: !!g.failed, practice: !!cfg.practice
+      }];
+      batch.update(doc(db,"games",gameCode,"players",p.id), {
+        earnings: (pd.earnings||0) + (cfg.practice ? 0 : payoff),
+        history: hist
+      });
+    }
+  }
+  const summary = {
+    round: game.round, opps: cfg.opps, forcedOn: cfg.forced, liqRate: cfg.liqRate,
+    practice: !!cfg.practice, nGroups: game.groups.length, runs,
+    voluntary: vol, eligible, forced,
+    vRate: eligible ? Math.round(vol/eligible*1000)/10 : 0
+  };
+  batch.update(gameRef, { phase:"roundResult", roundHistory: [...(game.roundHistory||[]), summary] });
+  await batch.commit();
+}
+
+async function endGame(){
+  if (!confirm("Close the bank and end the game for everyone?")) return;
+  await updateDoc(gameRef, { status:"finished", phase:"finished" });
+}
+
+/* ---- admin rendering ---- */
+function readConfigForm(){
+  if (!$("cfg-opps")) return null;
+  return {
+    opps: parseInt($("cfg-opps").value),
+    forced: $("cfg-forced").value === "1",
+    liqRate: parseFloat($("cfg-liq").value),
+    groupSize: parseInt($("cfg-size").value),
+    timerSec: parseInt($("cfg-timer").value),
+    practice: $("cfg-practice").value === "1"
+  };
+}
+
+function renderAdmin(){
+  if (!game) return;
+  const cfg = game.config||{};
+  $("a-pills").innerHTML = [
+    `<span class="pill ${game.status==="finished"?"red":"green"}">${game.status==="finished"?"FINISHED":game.phase.toUpperCase()}</span>`,
+    `<span class="pill">Round ${game.round||0}</span>`,
+    `<span class="pill">${Object.keys(allPlayers).length} depositors</span>`,
+    cfg.opps>1 && game.phase==="deciding" ? `<span class="pill brass">Opp ${roman(game.opp)}/${cfg.opps}</span>` : ""
+  ].join("");
+  renderAdminControl();
+  renderAdminLive();
+  renderAdminResults();
+}
+
+function renderAdminControl(){
+  const el = $("a-control");
+  const cfg = game.config||{};
+  const n = Object.keys(allPlayers).length;
+  const canStart = ["lobby","roundResult"].includes(game.phase) && game.status!=="finished";
+  const preserve = readConfigForm();  // keep unsent edits across re-renders
+  const c = preserve || cfg;
+  el.innerHTML = `
+    <div class="card">
+      <h2>${game.phase==="lobby" ? "Waiting room" : game.phase==="roundResult" ? "Round "+game.round+" settled" : "Round "+game.round+" in progress"}</h2>
+      <p class="note">${n} depositor${n===1?"":"s"} connected: ${Object.values(allPlayers).map(p=>esc(p.name)).join(", ") || "none yet"}.</p>
+      ${game.phase==="deciding" ? `<div class="banner info">Opportunity ${roman(game.opp)} closing in <b id="a-cd">--</b>. <button class="btn small danger" id="btn-skip">Close it now</button></div>`:""}
+      ${game.phase==="oppResult" ? `<div class="banner brass">Showing opportunity feedback… <button class="btn small" id="btn-cont">Continue now</button></div>`:""}
+    </div>
+    <div class="card">
+      <h3>Treatment for the ${canStart ? "next" : "current"} round</h3>
+      <div class="cfgrow">
+        <div><label>Withdrawal opportunities</label>
+          <select id="cfg-opps"><option value="1" ${c.opps===1?"selected":""}>1 — one-shot decision</option><option value="3" ${c.opps===3?"selected":""}>3 — decide, observe, decide again</option></select></div>
+        <div><label>Random forced withdrawals</label>
+          <select id="cfg-forced"><option value="0" ${!c.forced?"selected":""}>Off — pure coordination</option><option value="1" ${c.forced?"selected":""}>On — liquidity shocks</option></select></div>
+        <div><label>Bank strength (liquidation rate)</label>
+          <select id="cfg-liq"><option value="0.6" ${c.liqRate===0.6?"selected":""}>Fragile — absorbs 2 withdrawals (0.60)</option><option value="0.8" ${c.liqRate===0.8?"selected":""}>Sturdy — absorbs 3 withdrawals (0.80)</option></select></div>
+        <div><label>Target group size</label>
+          <select id="cfg-size">${[3,4,5,6].map(s=>`<option value="${s}" ${c.groupSize===s?"selected":""}>${s} per bank</option>`).join("")}</select></div>
+        <div><label>Decision timer</label>
+          <select id="cfg-timer">${[15,20,30,45,60].map(s=>`<option value="${s}" ${c.timerSec===s?"selected":""}>${s} seconds</option>`).join("")}</select></div>
+        <div><label>Practice round?</label>
+          <select id="cfg-practice"><option value="0" ${!c.practice?"selected":""}>No — payoffs count</option><option value="1" ${c.practice?"selected":""}>Yes — unpaid trial</option></select></div>
+      </div>
+      <button class="btn" id="btn-start" ${canStart?"":"disabled"}>${game.round ? "Start round "+((game.round||0)+1) : "Start round 1"}</button>
+      <button class="btn ghost" id="btn-end" ${game.status==="finished"?"disabled":""}>End game &amp; show final balances</button>
+      <p class="note">Suggested lesson arc (mirrors the paper): a few rounds with shocks <b>off</b> (no runs happen), then shocks <b>on</b> with <b>1 opportunity</b>, then shocks on with <b>3 opportunities</b> — watch runs snowball. Finish with the sturdy bank to show liquidity buffers calm things down.</p>
+    </div>`;
+  const bs=$("btn-start"); if(bs) bs.onclick=startRound;
+  const be=$("btn-end"); if(be) be.onclick=endGame;
+  const sk=$("btn-skip"); if(sk) sk.onclick=()=>updateDoc(gameRef,{deadline:Date.now()-1});
+  const ct=$("btn-cont"); if(ct) ct.onclick=()=>updateDoc(gameRef,{resultDeadline:Date.now()-1});
+}
+
+function renderAdminLive(){
+  const el = $("a-live");
+  if (!game.groups || !game.groups.length){ el.innerHTML = `<div class="card"><p class="note">Groups appear here once a round starts.</p></div>`; return; }
+  const wm = game.withdrawnMap||{}, fm = game.forcedMap||{};
+  el.innerHTML = `<div class="grid">` + game.groups.map(g=>`
+    <div class="groupcard ${g.failed?"failed":""}">
+      <h4><span>${g.name}</span><span class="pill ${g.failed?"red":"green"}">${g.failed?"BANK RUN":"solvent"}</span></h4>
+      ${vaultMeter(g)}
+      ${g.players.map(p=>{
+        const w = wm[p.id];
+        const st = w ? (w.forced?`<span class="statf">forced · opp ${roman(w.opp)} · ${money(w.paid)}</span>`
+                                :`<span class="statw">withdrew · opp ${roman(w.opp)} · ${money(w.paid)}</span>`)
+                     : `<span class="statd">deposited</span>`;
+        return `<div class="memrow"><span>${esc(p.name)}</span>${st}</div>`;}).join("")}
+    </div>`).join("") + `</div>`;
+}
+
+function renderAdminResults(){
+  const el = $("a-results");
+  const hist = game.roundHistory||[];
+  const players = Object.entries(allPlayers).map(([id,p])=>p).sort((a,b)=>(b.earnings||0)-(a.earnings||0));
+  const bars = (vals, labels, cls, unit) => !vals.length ? "" : `
+    <div class="chart">${vals.map((v,i)=>`<div class="bar ${cls(i)}"><span class="v">${v}${unit}</span><div class="col" style="height:${Math.max(3, v/Math.max(...vals,1)*115)}px"></div></div>`).join("")}</div>
+    <div class="chart-x">${labels.map(l=>`<span>${l}</span>`).join("")}</div>`;
+  el.innerHTML = `
+    <div class="card"><h3>Voluntary withdrawal rate by round (% of unforced depositors who ran)</h3>
+      ${hist.length ? bars(hist.map(h=>h.vRate), hist.map(h=>"R"+h.round+(h.opps>1?"·3op":"·1op")+(h.forcedOn?"·shk":"")), ()=> "", "%") : `<p class="note">No completed rounds yet.</p>`}</div>
+    <div class="card"><h3>Bank runs by round (banks that went empty)</h3>
+      ${hist.length ? bars(hist.map(h=>h.runs), hist.map(h=>"R"+h.round+" /"+h.nGroups), ()=>"run", "") : `<p class="note">No completed rounds yet.</p>`}</div>
+    <div class="card"><h3>Round ledger</h3>
+      ${hist.length ? `<table class="lb"><tr><th>Round</th><th>Treatment</th><th>Voluntary runs</th><th>Forced</th><th>Bank runs</th></tr>
+      ${hist.map(h=>`<tr><td>R${h.round}${h.practice?" (practice)":""}</td><td>${h.opps} opp · shocks ${h.forcedOn?"on":"off"} · L=${h.liqRate}</td><td>${h.voluntary}/${h.eligible} (${h.vRate}%)</td><td>${h.forced}</td><td class="${h.runs?"statw":""}">${h.runs}/${h.nGroups}</td></tr>`).join("")}</table>` : `<p class="note">—</p>`}</div>
+    <div class="card"><h3>Leaderboard</h3>
+      ${players.length ? `<table class="lb"><tr><th>#</th><th>Depositor</th><th style="text-align:right">Balance</th></tr>
+      ${players.map((p,i)=>`<tr><td>${i+1}</td><td>${esc(p.name)}</td><td class="money">${money(p.earnings||0)}</td></tr>`).join("")}</table>` : `<p class="note">No depositors yet.</p>`}</div>`;
+}
+</script>
+</body>
+</html>
