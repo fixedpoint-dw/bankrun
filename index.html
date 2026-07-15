@@ -181,12 +181,14 @@ input:focus,select:focus,button:focus-visible{outline:3px solid rgba(30,89,69,.3
     <div class="sub">Your dollar is in the vault. Do you trust everyone else to leave theirs in too?</div>
   </div>
 
+  <div id="conn-status" class="banner info" style="font-weight:500">Connecting to the game server…</div>
+
   <div class="card">
     <h2>Join as a depositor</h2>
     <label for="join-code">Session code</label>
     <input id="join-code" type="text" autocomplete="off" autocapitalize="characters" maxlength="4" placeholder="e.g. GOLD">
-    <label for="join-name">Your name</label>
-    <input id="join-name" type="text" autocomplete="off" maxlength="20" placeholder="First name + last initial">
+    <label for="join-name">Your name or nickname</label>
+    <input id="join-name" type="text" autocomplete="off" maxlength="20" placeholder="any nickname works">
     <button class="btn" id="btn-join">Open my account</button>
     <div class="err hidden" id="join-err"></div>
   </div>
@@ -200,7 +202,6 @@ input:focus,select:focus,button:focus-visible{outline:3px solid rgba(30,89,69,.3
     <button class="btn brass" id="btn-admin">Enter the vault</button>
     <div class="err hidden" id="admin-err"></div>
   </div>
-  <p class="note center">Based on Garratt &amp; Keister (2009), “Bank runs as coordination failures,” <i>JEBO</i>.</p>
 </div>
 
 <!-- ============ STUDENT ============ -->
@@ -241,8 +242,8 @@ input:focus,select:focus,button:focus-visible{outline:3px solid rgba(30,89,69,.3
    ========================================================================= */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
-  getFirestore, doc, collection, setDoc, getDoc, updateDoc, onSnapshot,
-  getDocs, writeBatch, serverTimestamp
+  initializeFirestore, doc, collection, setDoc, getDoc, updateDoc, onSnapshot,
+  getDocs, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -255,7 +256,7 @@ const firebaseConfig = {
   measurementId: "G-LQWEE7XSJ5"
 };
 const fbApp = initializeApp(firebaseConfig);
-const db = getFirestore(fbApp);
+const db = initializeFirestore(fbApp, { experimentalAutoDetectLongPolling: true });
 
 const ADMIN_PASSWORD = "arbitrageur";
 const OPP_RESULT_SECONDS = 10;      // pause on the opportunity-feedback screen
@@ -305,6 +306,35 @@ function drawForcedCount(size){
   return Math.min(k, size);
 }
 
+/* ---------------- connection self-test & error translation ---------------- */
+function friendlyError(e){
+  if (e && e.code === "no-session") return e.message;
+  const msg = (e && (e.code || e.message) || "").toLowerCase();
+  if (msg.includes("permission-denied") || msg.includes("insufficient permissions"))
+    return "Firestore is blocking the app. In the Firebase console open Firestore Database → Rules and publish the open rules from the README.";
+  if (msg.includes("not-found") || msg.includes("does not exist") || msg.includes("failed-precondition") || msg.includes("firestore api"))
+    return "No Firestore database found. In the Firebase console for project “bankrun202607”, go to Build → Firestore Database → Create database, then publish the rules from the README.";
+  if (msg.includes("unavailable") || msg.includes("offline") || msg.includes("network"))
+    return "Can't reach Firestore — check your internet connection (some campus/office networks block it; try a phone hotspot to confirm).";
+  return "Connection error: " + (e && e.message ? e.message : e);
+}
+async function connectionTest(){
+  const el = $("conn-status");
+  if (!el) return;
+  try{
+    await Promise.race([
+      getDoc(doc(db, "games", "__ping__")),
+      new Promise((_,rej)=>setTimeout(()=>rej(new Error("network timeout — request never reached Firestore")), 9000))
+    ]);
+    el.className = "banner ok"; el.style.fontWeight = "500";
+    el.textContent = "✓ Connected to the game server. You're good to go.";
+  }catch(e){
+    el.className = "banner bad"; el.style.fontWeight = "500";
+    el.textContent = "✗ " + friendlyError(e);
+  }
+}
+connectionTest();
+
 /* ---------------- global state ---------------- */
 let role = null;                 // 'student' | 'admin'
 let gameCode = null, gameRef = null;
@@ -322,14 +352,16 @@ let lastRenderKey = "";
    LANDING
    ========================================================================= */
 $("btn-join").onclick = async () => {
+  const btn = $("btn-join");
   const code = $("join-code").value.trim().toUpperCase();
   const name = $("join-name").value.trim();
   const err = $("join-err"); err.classList.add("hidden");
-  if (code.length !== 4 || !name){ err.textContent = "Enter the 4-letter session code and your name."; err.classList.remove("hidden"); return; }
+  if (code.length !== 4 || !name){ err.textContent = "Enter the 4-letter session code and a name or nickname."; err.classList.remove("hidden"); return; }
+  btn.disabled = true; btn.textContent = "Connecting…";
   try{
     const ref = doc(db, "games", code);
     const snap = await getDoc(ref);
-    if (!snap.exists()){ err.textContent = "No session found with that code."; err.classList.remove("hidden"); return; }
+    if (!snap.exists()) throw { message: "No session found with code “" + code + "”. Ask your instructor for the current code.", code: "no-session" };
     gameCode = code; gameRef = ref; role = "student";
     const key = "br_pid_" + code;
     myId = localStorage.getItem(key) || rid();
@@ -338,19 +370,22 @@ $("btn-join").onclick = async () => {
     await setDoc(doc(db, "games", code, "players", myId),
       { name, earnings: 0, history: [], joinedAt: Date.now() }, { merge: true });
     enterStudent();
-  }catch(e){ err.textContent = "Could not connect: " + e.message; err.classList.remove("hidden"); }
+  }catch(e){ err.textContent = friendlyError(e); err.classList.remove("hidden"); }
+  finally{ btn.disabled = false; btn.textContent = "Open my account"; }
 };
 
 $("btn-admin").onclick = async () => {
+  const btn = $("btn-admin");
   const pass = $("admin-pass").value;
   const codeIn = $("admin-code").value.trim().toUpperCase();
   const err = $("admin-err"); err.classList.add("hidden");
   if (pass !== ADMIN_PASSWORD){ err.textContent = "Wrong password."; err.classList.remove("hidden"); return; }
+  btn.disabled = true; btn.textContent = "Connecting…";
   try{
     if (codeIn){
       const ref = doc(db, "games", codeIn);
       const snap = await getDoc(ref);
-      if (!snap.exists()){ err.textContent = "No session with that code — leave blank to create one."; err.classList.remove("hidden"); return; }
+      if (!snap.exists()) throw { message: "No session with code “" + codeIn + "” — leave the box blank to create a new one.", code: "no-session" };
       gameCode = codeIn; gameRef = ref;
     } else {
       gameCode = newCode(); gameRef = doc(db, "games", gameCode);
@@ -363,7 +398,8 @@ $("btn-admin").onclick = async () => {
     }
     role = "admin";
     enterAdmin();
-  }catch(e){ err.textContent = "Could not connect: " + e.message; err.classList.remove("hidden"); }
+  }catch(e){ err.textContent = friendlyError(e); err.classList.remove("hidden"); }
+  finally{ btn.disabled = false; btn.textContent = "Enter the vault"; }
 };
 
 /* =========================================================================
